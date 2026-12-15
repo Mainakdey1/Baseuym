@@ -1,0 +1,20 @@
+
+[
+
+    {
+        "question": "How many annual leave days do employees get?",
+        "expected_keywords": ["20 days", "annual leave"],
+        "answerable": true
+    },
+    {
+        "question": "Can employees work remotely?",
+        "expected_keywords": ["remote"],
+        "answerable": true
+    },
+    {
+        "question": "What is the company's parental leave policy?",
+        "expected_keywords": [],
+        "answerable": false
+    }
+
+]

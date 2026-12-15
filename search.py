@@ -1,40 +1,57 @@
+
 from sentence_transformers import SentenceTransformer
 from database import get_connection
 
-model = SentenceTransformer("all-MiniLM-L6-v2")
+# Load the same embedding model used during ingestion
+embedding_model = SentenceTransformer("all-MiniLM-L6-v2")
 
 
-def search_documents(query, limit=2):
-    # Convert query into an embedding
-    query_embedding = model.encode(query)
+def search_similar_chunks(query: str, top_k: int = 3, threshold: float = 0.60):
+    # 1. Convert the user's query into an embedding
+    query_embedding = embedding_model.encode(query)
 
+    # 2. Connect to Neon
     conn = get_connection()
 
-    with conn.cursor() as cur:
-        cur.execute(
-            """
-            SELECT
-                content,
-                1 - (embedding <=> %s::vector) AS similarity
-            FROM document_chunks
-            ORDER BY embedding <=> %s::vector
-            LIMIT %s;
-            """,
-            (query_embedding, query_embedding, limit)
-        )
+    try:
+        with conn.cursor() as cur:
+            # 3. Find the most similar document chunks
+            cur.execute(
+                """
+                SELECT
+                    id,
+                    content,
+                    1 - (embedding <=> %s::vector) AS similarity
+                FROM document_chunks
+                ORDER BY embedding <=> %s::vector
+                LIMIT %s;
+                """,
+                (query_embedding, query_embedding, top_k)
+            )
 
-        results = cur.fetchall()
+            results = cur.fetchall()
 
-    conn.close()
-    return results
+        # 4. Return results in a convenient format
+        return [
+            {
+                "id": row[0],
+                "content": row[1],
+                "similarity": float(row[2])
+            }
+            for row in results
+            if float(row[2]) >= threshold
+        ]
+
+    finally:
+        conn.close()
 
 
 if __name__ == "__main__":
-    ##query = "How many vacation days do employees get?"
-    query2 = "What healthcare coverage is available?"
+    query = "How many annual leave days do employees get?"
 
-    results = search_documents(query2)
+    results = search_similar_chunks(query)
 
-    for content, similarity in results:
-        print(f"\nSimilarity: {similarity:.4f}")
-        print(f"Content: {content}")
+    for result in results:
+        print(f"\nID: {result['id']}")
+        print(f"Content: {result['content']}")
+        print(f"Similarity: {result['similarity']:.4f}")
